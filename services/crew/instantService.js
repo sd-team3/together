@@ -1,6 +1,8 @@
 // services/crew/instantService.js
 const instantCrew = require('../../models/instantCrew');
+const User = require('../../models/User');
 const chatService = require('../chatService');
+const { recordActivity, makeCrewRecord } = require('../userActivityHistoryService');
 const { CONSTANTS } = require('../../config/constants');
 
 // 종료 시간 필드가 없어 시작 후 3시간까지 진행 중인 매칭으로 표시한다.
@@ -98,14 +100,26 @@ async function createInstantCrew(data, host) {
         },
         sport
     });
+    const session = await instantCrew.startSession();
     try {
-        await crew.save();
-        await chatService.createChatRoom(crew._id, crew.title, host, 'instant');
-        return { success: true, data: crew };
+        await session.withTransaction(async () => {
+            await crew.save({ session });
+            await recordActivity(makeCrewRecord({
+                userId: host,
+                eventType: 'crew_created',
+                crewType: 'instant',
+                crew,
+                eventAt: crew.createdAt || new Date()
+            }), { session });
+        });
     } catch (error) {
         console.error(error);
         throw error;
+    } finally {
+        await session.endSession();
     }
+    await chatService.createChatRoom(crew._id, crew.title, host, 'instant');
+    return { success: true, data: crew };
 }
 
 async function findInstantCrewsByUserId(userId) {
@@ -157,6 +171,41 @@ async function kickMember(crewId, hostId, userId) {
     await chatService.removeMemberFromChatRoom(crewId, userId);
 
     return { success: true };
+}
+
+async function leaveInstantCrew(crewId, userId) {
+    const session = await instantCrew.startSession();
+    let leftCrew;
+    try {
+        await session.withTransaction(async () => {
+            leftCrew = await instantCrew.findOneAndUpdate(
+                {
+                    _id: crewId,
+                    host: { $ne: userId },
+                    'member.memberList': { $elemMatch: { user: userId, role: 'member' } }
+                },
+                { $pull: { 'member.memberList': { user: userId } } },
+                { session, returnDocument: 'before' }
+            );
+            if (!leftCrew) throw new Error('CREW_MEMBERSHIP_NOT_FOUND');
+
+            const membership = leftCrew.member.memberList.find(member => String(member.user) === String(userId));
+            const leftAt = new Date();
+            await recordActivity(makeCrewRecord({
+                userId,
+                eventType: 'crew_left',
+                crewType: 'instant',
+                crew: leftCrew,
+                eventAt: leftAt,
+                membershipAt: membership?.joinedAt
+            }), { session });
+            await User.updateOne({ _id: userId }, { $pull: { crews: crewId } }, { session });
+        });
+    } finally {
+        await session.endSession();
+    }
+    await chatService.removeMemberFromChatRoom(crewId, userId);
+    return leftCrew;
 }
 
 const findHostByCrewId = async (crewId) => {
@@ -259,6 +308,7 @@ module.exports = {
     deleteInstantCrew,
     getInstantPageData,
     kickMember,
+    leaveInstantCrew,
     findInstantCrewsByUserId,
     setNoshow,
     cancelNoshow,

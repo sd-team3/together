@@ -111,6 +111,11 @@
                 <span class="like-icon">🗑</span>
                 <span class="like-count" style="color:var(--red)">삭제</span>
               </button>
+              <% } else if(isMember) { %>
+              <button class="detail-like-btn" id="leave-crew-btn" style="border-color:#ffb3ae;color:var(--red)">
+                <span class="like-icon">↩</span>
+                <span class="like-count" style="color:var(--red)">탈퇴</span>
+              </button>
               <% } %>
             </div>
 

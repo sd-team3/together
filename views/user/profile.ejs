@@ -63,6 +63,7 @@
             <button id="regular-tab" class="mypage-nav-item active"><span>📅</span> 정기 모임</button>
             <button id="instant-tab" class="mypage-nav-item"><span>⚡</span> 실시간 모임</button>
             <button id="history-tab" class="mypage-nav-item"><span>🏟️</span> 경기 기록</button>
+            <button id="activity-tab" class="mypage-nav-item"><span>🗂️</span> 활동 기록</button>
             <a href="/user/edit-profile" class="mypage-nav-item"><span>⭐</span> 프로필 수정</a>
           </div>
         </div>
@@ -259,6 +260,53 @@
                 </div>
               <% }) } %>
             </div>
+          </div>
+        </div>
+
+        <div id="activity-section" style="display:none">
+          <div class="mypage-card">
+            <div class="mypage-card-header">
+              <div class="mypage-card-title">내 활동 기록</div>
+              <span style="font-size:12px;color:var(--text-3)"><%= activityHistory.length %>건</span>
+            </div>
+            <% if (!activityHistory.length) { %>
+              <div class="no-data-container"><p>아직 기록된 모임 활동이 없어.</p></div>
+            <% } else { %>
+              <div class="activity-category-tabs" id="activity-category-tabs">
+                <button type="button" class="active" data-activity-category="all">전체</button>
+                <button type="button" data-activity-category="crew_created">모임 생성</button>
+                <button type="button" data-activity-category="crew_joined">모임 가입</button>
+                <button type="button" data-activity-category="workout">운동 참여</button>
+                <button type="button" data-activity-category="crew_left">모임 탈퇴</button>
+              </div>
+              <div class="activity-log-list">
+                <% const activityEventLabels = { crew_created: '모임 생성', crew_joined: '모임 가입', workout: '운동 참여', crew_left: '모임 탈퇴' }; %>
+                <% const attendanceLabels = { present: '출석', late: '지각', absent: '결석' }; %>
+                <% activityHistory.forEach(item => { %>
+                  <% const eventDate = new Date(item.eventAt); %>
+                  <article class="activity-log-item" data-event-type="<%= item.eventType %>">
+                    <div class="activity-log-icon"><%= item.eventType === 'crew_created' ? '✨' : item.eventType === 'crew_joined' ? '🤝' : item.eventType === 'crew_left' ? '👋' : '🏃' %></div>
+                    <div class="activity-log-content">
+                      <div class="activity-log-heading">
+                        <strong><%= activityEventLabels[item.eventType] || '모임 활동' %></strong>
+                        <span class="activity-log-kind"><%= item.crewType === 'regular' ? '정기모임' : '실시간 모임' %></span>
+                      </div>
+                      <div class="activity-log-title"><%= item.crewName %><% if (item.sport) { %> · <%= CONSTANTS?.SPORTS?.[item.sport]?.kr || item.sport %><% } %></div>
+                      <% if (item.eventType === 'workout') { %>
+                        <% if (item.activityTitle && item.activityTitle !== item.crewName) { %><div class="activity-log-meta">활동 <%= item.activityTitle %></div><% } %>
+                        <div class="activity-log-meta">운동 일시 <%= new Date(item.scheduledAt || item.eventAt).toLocaleString('ko-KR', { timeZone:'Asia/Seoul', year:'numeric', month:'long', day:'numeric', weekday:'short', hour:'2-digit', minute:'2-digit' }) %></div>
+                        <% if (item.location?.state || item.location?.city) { %><div class="activity-log-meta">장소 <%= [item.location.state, item.location.city, item.location.detail].filter(Boolean).join(' ') %></div><% } %>
+                        <div class="activity-log-meta">출석 상태 <span class="activity-log-status <%= item.attendanceStatus %>"><%= attendanceLabels[item.attendanceStatus] || '확인 중' %></span><% if (item.checkedInAt) { %> · 체크인 <%= new Date(item.checkedInAt).toLocaleString('ko-KR', { timeZone:'Asia/Seoul', month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit' }) %><% } %></div>
+                      <% } else { %>
+                        <div class="activity-log-meta"><%= eventDate.toLocaleString('ko-KR', { timeZone:'Asia/Seoul', year:'numeric', month:'long', day:'numeric', weekday:'short', hour:'2-digit', minute:'2-digit' }) %></div>
+                      <% } %>
+                    </div>
+                  </article>
+                <% }) %>
+              </div>
+              <div class="no-data-container activity-filter-empty" id="activity-filter-empty" style="display:none"><p>이 유형의 활동 기록이 없어.</p></div>
+              <div class="pagination-row" id="activity-pagination"></div>
+            <% } %>
           </div>
         </div>
       </div>

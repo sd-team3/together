@@ -6,6 +6,12 @@ const crewService = require('../../services/crew/crewService');
 const chatService = require('../../services/chatService');
 const regularCrew = require('../../models/regularCrew');
 const instantCrew = require('../../models/instantCrew');
+const { recordActivity, makeCrewRecord } = require('../../services/userActivityHistoryService');
+
+function joinedAtFor(crew, userId) {
+    const member = crew?.member?.memberList?.find(entry => String(entry.user?._id || entry.user) === String(userId));
+    return member?.joinedAt || new Date();
+}
 
 const modelMap = {
     regularCrew: regularCrew,
@@ -23,7 +29,17 @@ const postApplication = async (req, res)=>{
         session.startTransaction();
         if(crew.isAutoAccept) {
             await crewService.addCrewToUser(userId, crew._id, { session });
-            await crewService.addUserToCrew(userId, crew._id, req.crewModel, { session });
+            const joinedCrew = await crewService.addUserToCrew(userId, crew._id, req.crewModel, { session });
+            if (!joinedCrew) throw new Error('ADD_USER_TO_CREW_FAILED');
+            const joinedAt = joinedAtFor(joinedCrew, userId);
+            await recordActivity(makeCrewRecord({
+                userId,
+                eventType: 'crew_joined',
+                crewType,
+                crew,
+                eventAt: joinedAt,
+                membershipAt: joinedAt
+            }), { session });
             await chatService.addMemberToChatRoom(crew._id, userId);
         } else {
             const newApp = await applicationService.createApp(userId, crew._id, crewType, { session });
@@ -104,6 +120,15 @@ const joinProcess = async (req, res) => {
             await chatService.addMemberToChatRoom(app.crewId, app.userId);
 
             if(!utc || !ctu) throw new Error('ADD_USER_TO_CREW_FAILED');
+            const joinedAt = joinedAtFor(utc, app.userId);
+            await recordActivity(makeCrewRecord({
+                userId: app.userId,
+                eventType: 'crew_joined',
+                crewType: req.crewModel.modelName,
+                crew: req.crew,
+                eventAt: joinedAt,
+                membershipAt: joinedAt
+            }), { session });
         }
         const newNoti = await notiService.createNoti(notiData, { session });
         await session.commitTransaction();

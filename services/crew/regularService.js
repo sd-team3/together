@@ -9,6 +9,7 @@ const chatService = require('../chatService'); //
 const activityService = require('../crew/activityService');
 const crewActivity = require('../../models/crewActivity');
 const regularCrewReview = require('../../models/regularCrewReview');
+const { recordActivity, makeCrewRecord } = require('../userActivityHistoryService');
 const { parseCrewIntro } = require('../../utils/crewIntro');
 
 async function createRegCrew(data, profileFile, host) {
@@ -54,6 +55,13 @@ async function createRegCrew(data, profileFile, host) {
         session.startTransaction();
 
         const crew = await regCrew.save({ session: session });
+        await recordActivity(makeCrewRecord({
+            userId: host,
+            eventType: 'crew_created',
+            crewType: 'regular',
+            crew,
+            eventAt: crew.createdAt || new Date()
+        }), { session });
         // await crewService.addCrewToUser(host, crew._id, { session });
         await chatService.createChatRoom(crew._id, crew.title, host);
 
@@ -170,8 +178,34 @@ async function deleteMyCrew(regularCrewId) {
 }
 
 async function withdrawMyCrew(regularCrewId, userId) {
-    await regularCrew.findByIdAndUpdate(regularCrewId, {$pull: {'member.memberList': {user: userId}}});
+    const session = await regularCrew.startSession();
+    let leftCrew;
+    try {
+        await session.withTransaction(async () => {
+            leftCrew = await regularCrew.findOneAndUpdate(
+                { _id: regularCrewId, host: { $ne: userId }, 'member.memberList.user': userId },
+                { $pull: { 'member.memberList': { user: userId } } },
+                { session, returnDocument: 'before' }
+            );
+            if (!leftCrew) throw new Error('CREW_MEMBERSHIP_NOT_FOUND');
+
+            const membership = leftCrew.member.memberList.find(member => String(member.user) === String(userId));
+            const leftAt = new Date();
+            await recordActivity(makeCrewRecord({
+                userId,
+                eventType: 'crew_left',
+                crewType: 'regular',
+                crew: leftCrew,
+                eventAt: leftAt,
+                membershipAt: membership?.joinedAt
+            }), { session });
+            await User.updateOne({ _id: userId }, { $pull: { crews: regularCrewId } }, { session });
+        });
+    } finally {
+        await session.endSession();
+    }
     await chatService.removeMemberFromChatRoom(regularCrewId, userId);
+    return leftCrew;
 }
 
 async function getCrewDetail(regularCrewId) {

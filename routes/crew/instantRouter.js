@@ -51,6 +51,10 @@ router.post('/list/:instantId/kick/:userId',
     crewMiddleware.loginValidation, 
     instantController.kickMember
 );
+router.post('/list/:instantId/leave',
+    crewMiddleware.loginValidation,
+    instantController.leaveCrew
+);
 
 router.post('/application/:crewId', 
     crewMiddleware.loginValidation,

@@ -2,6 +2,9 @@ const crewActivity = require('../../models/crewActivity');
 const activityService = require('../../services/crew/activityService');
 const User = require('../../models/User');
 const attendanceUtils = require('../../utils/attendanceUtils');
+const { recordActivity, makeWorkoutRecord } = require('../../services/userActivityHistoryService');
+const regularCrew = require('../../models/regularCrew');
+const instantCrew = require('../../models/instantCrew');
 
 const postActivityCreate = async (req, res)=>{
     try {
@@ -123,6 +126,8 @@ const postAttendance = async (req, res) => {
 
         const attendanceStatus = attendanceUtils.attendanceStatus(act.startTime, checkedInAt);
         const scoreDelta = attendanceUtils.attendanceScoreDelta(attendanceStatus);
+        const CrewModel = act.crewModel === 'regular' ? regularCrew : instantCrew;
+        const crew = await CrewModel.findById(act.crewId).select('title sport address').lean();
         const session = await crewActivity.startSession();
         let updateResult;
         try {
@@ -153,6 +158,19 @@ const postAttendance = async (req, res) => {
                         { $inc: { honor: scoreDelta }, $set: { consecutiveAbsenceCount: 0 } },
                         { session }
                     );
+                    await recordActivity(makeWorkoutRecord({
+                        userId,
+                        crewType: act.crewModel,
+                        crewId: act.crewId,
+                        crewName: crew?.title || act.title,
+                        sport: crew?.sport,
+                        sourceId: act._id,
+                        activityTitle: act.title,
+                        scheduledAt: act.startTime,
+                        checkedInAt,
+                        attendanceStatus,
+                        location: act.location
+                    }), { session });
                 }
             });
         } finally {

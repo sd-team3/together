@@ -1,5 +1,6 @@
 const Crew = require('../../models/instantCrew');
 const User = require('../../models/User');
+const { recordActivity, makeWorkoutRecord } = require('../userActivityHistoryService');
 const { ATTENDANCE_DEADLINE_MS } = require('../../config/attendance');
 
 const {
@@ -102,6 +103,19 @@ async function recordCheckIn(crewId, userId, now, { token, position }) {
                     { $inc: { honor: scoreDelta }, $set: { consecutiveAbsenceCount: 0 } },
                     { session }
                 );
+                await recordActivity(makeWorkoutRecord({
+                    userId,
+                    crewType: 'instant',
+                    crewId: crew._id,
+                    crewName: crew.title,
+                    sport: crew.sport,
+                    sourceId: crew._id,
+                    activityTitle: crew.title,
+                    scheduledAt: crew.meetAt,
+                    checkedInAt: now,
+                    attendanceStatus: status,
+                    location: crew.address
+                }), { session });
             }
         });
     } finally {

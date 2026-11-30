@@ -2,10 +2,12 @@ const userService = require('../services/userService');
 const regularService = require('../services/crew/regularService');
 const instantService = require('../services/crew/instantService');
 const activityService = require('../services/crew/activityService');
+const userActivityHistoryService = require('../services/userActivityHistoryService');
 const homeService = require('../services/indexService');
 const User = require('../models/User');
 const WebPushSubscription = require('../models/webPushSubscription');
 const { deviceFromRequest } = require('../services/webPushService');
+const { CONSTANTS } = require('../config/constants');
 
 // 회원 가입 페이지
 const getSignup = async (req, res, next) => {
@@ -128,8 +130,9 @@ const getProfile = async (req, res, next) => {
             activityService.findGameRecordsByUserId(req.user.id, 'regular'),
             activityService.findGameRecordsByUserId(req.user.id, 'instant')
         ]);
+        const activityHistory = await userActivityHistoryService.getActivityHistory(req.user.id);
         
-        res.render('user/profile', { user, regularCrews, instantCrews, regularGameRecords, instantGameRecords });
+        res.render('user/profile', { user, regularCrews, instantCrews, regularGameRecords, instantGameRecords, activityHistory, CONSTANTS });
     } catch (error) {
         return next(error);
     }
