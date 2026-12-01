@@ -1,6 +1,7 @@
 const Activity = require('../../models/crewActivity');
 const Crew = require('../../models/regularCrew');
 const User = require('../../models/User');
+const { recordActivity, makeWorkoutRecord } = require('../userActivityHistoryService');
 const { ATTENDANCE_DEADLINE_MS } = require('../../config/attendance');
 const { fail, id, hash, requireId, participants, isOpen, attendanceStatus, attendanceDeadline, attendanceScoreDelta, requireNearbyPosition, createQrToken } = require('../../utils/attendanceUtils');
 
@@ -22,7 +23,7 @@ async function activityFor(crewId, activityId) {
 }
 
 async function issueQr(crewId, activityId, userId, now = new Date()) {
-    const { isOwner } = await access(crewId, userId);
+    const { crew, isOwner } = await access(crewId, userId);
     if (!isOwner) throw fail(403, '모임장만 QR을 생성할 수 있습니다.');
     const activity = await activityFor(crewId, activityId);
     if (!isOpen(activity, now))
@@ -53,7 +54,7 @@ async function checkInAsHost(crewId, activityId, userId, position, now = new Dat
 }
 
 async function recordCheckIn(crewId, activityId, userId, now, { token, position }) {
-    const { isOwner } = await access(crewId, userId);
+    const { crew, isOwner } = await access(crewId, userId);
 
     if (!token && !isOwner) throw fail(403, '모임장만 위치로 출석할 수 있어요.');
 
@@ -111,6 +112,19 @@ async function recordCheckIn(crewId, activityId, userId, now, { token, position 
                     { $inc: { honor: scoreDelta }, $set: { consecutiveAbsenceCount: 0 } },
                     { session }
                 );
+                await recordActivity(makeWorkoutRecord({
+                    userId,
+                    crewType: 'regular',
+                    crewId: crew._id,
+                    crewName: crew.title,
+                    sport: crew.sport,
+                    sourceId: activity._id,
+                    activityTitle: activity.title,
+                    scheduledAt: activity.startTime,
+                    checkedInAt: now,
+                    attendanceStatus: status,
+                    location: activity.location
+                }), { session });
             }
         });
 

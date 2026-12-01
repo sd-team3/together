@@ -150,6 +150,18 @@ const cancelNoshow = async (req, res, next) => {
     }
 };
 
+const leaveCrew = async (req, res, next) => {
+    try {
+        await instantService.leaveInstantCrew(req.params.instantId, req.user._id);
+        return res.json({ success: true, message: '모임에서 탈퇴했어.' });
+    } catch (error) {
+        if (error.message === 'CREW_MEMBERSHIP_NOT_FOUND') {
+            return res.status(404).json({ success: false, message: '참가 중인 모임을 찾을 수 없어.' });
+        }
+        next(error);
+    }
+};
+
 module.exports = {
     getInstantCreate,
     postInstantCreate,
@@ -159,5 +171,6 @@ module.exports = {
     deleteInstantCrew,
     kickMember,
     setNoshow,
-    cancelNoshow
+    cancelNoshow,
+    leaveCrew
 };

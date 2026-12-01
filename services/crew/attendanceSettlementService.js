@@ -1,7 +1,9 @@
 const Activity = require('../../models/crewActivity');
 const InstantCrew = require('../../models/instantCrew');
+const RegularCrew = require('../../models/regularCrew');
 const User = require('../../models/User');
 const { id, attendanceScoreDelta } = require('../../utils/attendanceUtils');
+const { recordActivity, makeWorkoutRecord } = require('../userActivityHistoryService');
 
 async function applyAbsencePenalty(userId, basePenalty, session = null) {
     const options = { new: true };
@@ -39,6 +41,23 @@ async function settleModel(Model, filter, participantsFor, now) {
         }
         const absentIds = participants.filter((userId) => !attended.has(userId));
         const absentRecords = absentIds.map((user) => ({ user, status: 'absent', checkedInAt: null }));
+        const isInstantMeetup = Model === InstantCrew;
+        const scheduledAt = isInstantMeetup ? entry.meetAt : entry.startTime;
+        const crewType = isInstantMeetup ? 'instant' : entry.crewModel;
+        const crew = isInstantMeetup
+            ? entry
+            : await (crewType === 'regular' ? RegularCrew : InstantCrew)
+                .findById(entry.crewId).select('title sport address').lean();
+        const workoutDetails = {
+            crewType,
+            crewId: entry.crewId || entry._id,
+            crewName: crew?.title || entry.title,
+            sport: crew?.sport,
+            sourceId: entry._id,
+            activityTitle: entry.title,
+            scheduledAt,
+            location: crew?.address || entry.location
+        };
         const session = await Model.startSession();
         let didSettle = false;
 
@@ -57,6 +76,11 @@ async function settleModel(Model, filter, participantsFor, now) {
                 if (result.matchedCount && absentIds.length) {
                     for (const userId of absentIds) {
                         await applyAbsencePenalty(userId, attendanceScoreDelta('absent'), session);
+                        await recordActivity(makeWorkoutRecord({
+                            ...workoutDetails,
+                            userId,
+                            attendanceStatus: 'absent'
+                        }), { session });
                     }
                 }
                 didSettle = Boolean(result.matchedCount);

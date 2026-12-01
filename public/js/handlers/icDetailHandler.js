@@ -20,6 +20,18 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     //멤버/호스트 공통
+    document.getElementById('leave-crew-btn')?.addEventListener('click', async () => {
+        if (!confirm('이 실시간 모임에서 탈퇴할까?')) return;
+        try {
+            const response = await fetch(`/instant/list/${CREW_ID}/leave`, { method: 'POST' });
+            const data = await response.json();
+            if (!response.ok || !data.success) throw new Error(data.message || '탈퇴하지 못했어.');
+            location.href = '/instant/list';
+        } catch (error) {
+            alert(error.message || '서버 오류가 발생했어.');
+        }
+    });
+
     const members = MEMBERS_DATA;
     let currentFilter = 'all', searchVal = '', selectedId = null;
     const searchInput = document.getElementById('search-input');

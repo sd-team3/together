@@ -9,6 +9,7 @@ const { dateKey } = require('./attendanceUtils');
 const User = require('../models/User');
 const mongoose = require('mongoose');
 const { settleAttendance, applyAbsencePenalty } = require('../services/crew/attendanceSettlementService');
+const { recordActivity, makeWorkoutRecord } = require('../services/userActivityHistoryService');
 
 async function sendReminder(io, meeting, participants, model, startTime, location, route, now) {
     const userIds = [...new Set(participants.filter(Boolean).map(id => id.toString()))];
@@ -186,6 +187,26 @@ function startScheduler(io) {
                             for (const userId of noShowUsers) {
                                 await applyAbsencePenalty(userId, -1);
                             }
+                        }
+
+                        const CrewModel = act.crewModel === 'regular' ? regularCrew : instantCrew;
+                        const crew = await CrewModel.findById(act.crewId).select('title sport address').lean();
+                        const attendedSet = new Set(attendedUsers);
+                        for (const userId of allParticipants) {
+                            const attendance = (act.attendanceRecords || []).find(record => String(record.user) === userId);
+                            await recordActivity(makeWorkoutRecord({
+                                userId,
+                                crewType: act.crewModel,
+                                crewId: act.crewId,
+                                crewName: crew?.title || act.title,
+                                sport: crew?.sport,
+                                sourceId: act._id,
+                                activityTitle: act.title,
+                                scheduledAt: act.startTime,
+                                checkedInAt: attendance?.checkedInAt,
+                                attendanceStatus: attendedSet.has(userId) ? 'present' : 'absent',
+                                location: act.location
+                            }));
                         }
                     }
 

@@ -377,33 +377,51 @@ instantCalendar.addEventListener('click', e => {
 const regularTab = document.getElementById("regular-tab");
 const instantTab = document.getElementById("instant-tab");
 const historyTab = document.getElementById("history-tab");
+const activityTab = document.getElementById("activity-tab");
 const regularSection = document.getElementById("regular-section");
 const instantSection = document.getElementById("instant-section");
 const historySection = document.getElementById("history-section");
+const activitySection = document.getElementById("activity-section");
 
 regularTab.addEventListener('click', () => {
     regularSection.style.display = "block";
     instantSection.style.display = "none";
     historySection.style.display = "none";
+    activitySection.style.display = "none";
     regularTab.classList.add("active");
     instantTab.classList.remove("active");
     historyTab.classList.remove("active");
+    activityTab.classList.remove("active");
 });
 instantTab.addEventListener('click', () => {
     instantSection.style.display = "block";
     regularSection.style.display = "none";
     historySection.style.display = "none";
+    activitySection.style.display = "none";
     instantTab.classList.add("active");
     regularTab.classList.remove("active");
     historyTab.classList.remove("active");
+    activityTab.classList.remove("active");
 });
 historyTab.addEventListener('click', () => {
     historySection.style.display = "block";
+    activitySection.style.display = "none";
     regularSection.style.display = "none";
     instantSection.style.display = "none";
     historyTab.classList.add("active");
     regularTab.classList.remove("active");
     instantTab.classList.remove("active");
+    activityTab.classList.remove("active");
+});
+activityTab.addEventListener('click', () => {
+    activitySection.style.display = 'block';
+    regularSection.style.display = 'none';
+    instantSection.style.display = 'none';
+    historySection.style.display = 'none';
+    activityTab.classList.add('active');
+    regularTab.classList.remove('active');
+    instantTab.classList.remove('active');
+    historyTab.classList.remove('active');
 });
 
 const historyTypeTabs = document.querySelectorAll('[data-history-type]');
@@ -416,4 +434,59 @@ historyTypeTabs.forEach(tab => tab.addEventListener('click', () => {
     regularHistory.style.display = showRegular ? 'block' : 'none';
     instantHistory.style.display = showRegular ? 'none' : 'block';
 }));
+
+const activityCategoryTabs = document.querySelectorAll('[data-activity-category]');
+const activityItems = Array.from(document.querySelectorAll('.activity-log-item[data-event-type]'));
+const activityPagination = document.getElementById('activity-pagination');
+const activityFilterEmpty = document.getElementById('activity-filter-empty');
+if (activityCategoryTabs.length && activityPagination) {
+    const ACTIVITY_PAGE_SIZE = 4;
+    let selectedActivityCategory = 'all';
+    let activityPage = 1;
+
+    function renderActivityHistory() {
+        const filteredItems = activityItems.filter(item =>
+            selectedActivityCategory === 'all' || item.dataset.eventType === selectedActivityCategory
+        );
+        const pageCount = Math.max(1, Math.ceil(filteredItems.length / ACTIVITY_PAGE_SIZE));
+        activityPage = Math.min(activityPage, pageCount);
+
+        activityItems.forEach(item => item.classList.add('activity-log-hidden'));
+        filteredItems
+            .slice((activityPage - 1) * ACTIVITY_PAGE_SIZE, activityPage * ACTIVITY_PAGE_SIZE)
+            .forEach(item => item.classList.remove('activity-log-hidden'));
+        if (activityFilterEmpty) activityFilterEmpty.style.display = filteredItems.length ? 'none' : 'block';
+
+        if (filteredItems.length <= ACTIVITY_PAGE_SIZE) {
+            activityPagination.innerHTML = '';
+            return;
+        }
+
+        let paginationHtml = `<button type="button" class="page-arrow" data-activity-dir="prev" ${activityPage === 1 ? 'disabled' : ''}>◀</button>`;
+        for (let page = 1; page <= pageCount; page++) {
+            paginationHtml += `<button type="button" class="page-num ${page === activityPage ? 'active' : ''}" data-activity-page="${page}">${page}</button>`;
+        }
+        paginationHtml += `<button type="button" class="page-arrow" data-activity-dir="next" ${activityPage === pageCount ? 'disabled' : ''}>▶</button>`;
+        activityPagination.innerHTML = paginationHtml;
+    }
+
+    activityCategoryTabs.forEach(tab => tab.addEventListener('click', () => {
+        activityCategoryTabs.forEach(item => item.classList.remove('active'));
+        tab.classList.add('active');
+        selectedActivityCategory = tab.dataset.activityCategory;
+        activityPage = 1;
+        renderActivityHistory();
+    }));
+
+    activityPagination.addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button || button.disabled) return;
+        if (button.dataset.activityPage) activityPage = Number(button.dataset.activityPage);
+        else if (button.dataset.activityDir === 'prev') activityPage--;
+        else if (button.dataset.activityDir === 'next') activityPage++;
+        renderActivityHistory();
+    });
+
+    renderActivityHistory();
+}
 });
